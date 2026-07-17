@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useState } from 'react';
+import { getDashboard } from '../services/dashboardService';
+import MetricCard from '../components/MetricCard';
+import StatusBadge from '../components/StatusBadge';
+
+export default function DashboardPage() {
+  const [dashboard, setDashboard] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    getDashboard()
+      .then((data) => active && setDashboard(data))
+      .catch((requestError) => active && setError(requestError.message));
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const summary = useMemo(() => {
+    if (!dashboard) return null;
+
+    return dashboard.environments.reduce(
+      (acc, env) => {
+        acc.environments += 1;
+        acc.servicesTotal += env.services.total;
+        acc.servicesRunning += env.services.running;
+        acc.deployments += env.deployments.total;
+        acc.failed += env.deployments.failed;
+        return acc;
+      },
+      { environments: 0, servicesTotal: 0, servicesRunning: 0, deployments: 0, failed: 0 },
+    );
+  }, [dashboard]);
+
+  if (error) {
+    return (
+      <section className="state-panel error-panel">
+        <h2>Dashboard unavailable</h2>
+        <p>{error}</p>
+        <p>Confirm FastAPI is running on port 8000.</p>
+      </section>
+    );
+  }
+
+  if (!dashboard || !summary) {
+    return <section className="state-panel">Loading dashboard…</section>;
+  }
+
+  return (
+    <>
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">Developer self-service portal</p>
+          <h1>Dashboard</h1>
+          <p className="page-subtitle">Environment health and deployment activity across DEV, QA and UAT.</p>
+        </div>
+        <button type="button" className="primary-button">Deploy Service</button>
+      </header>
+
+      <section className="metrics-grid" aria-label="Platform summary">
+        <MetricCard label="Environments" value={summary.environments} detail="DEV, QA and UAT" />
+        <MetricCard
+          label="Healthy Services"
+          value={`${summary.servicesRunning}/${summary.servicesTotal}`}
+          detail="Currently running"
+          tone="success"
+        />
+        <MetricCard label="Deployments (7d)" value={summary.deployments} detail="Across all environments" />
+        <MetricCard label="Failed Deployments" value={summary.failed} detail="Requires attention" tone="danger" />
+      </section>
+
+      <section className="dashboard-grid">
+        <article className="panel span-2">
+          <div className="panel-heading">
+            <div>
+              <h2>Environment Overview</h2>
+              <p>Deployment targets and current service health.</p>
+            </div>
+          </div>
+          <div className="environment-list">
+            {dashboard.environments.map((env) => (
+              <div className="environment-row" key={env.environment}>
+                <div>
+                  <strong>{env.environment}</strong>
+                  <span>{env.server}</span>
+                </div>
+                <div>
+                  <span className="table-label">Services</span>
+                  <strong>{env.services.running}/{env.services.total} running</strong>
+                </div>
+                <div>
+                  <span className="table-label">Deployments</span>
+                  <strong>{env.deployments.successful}/{env.deployments.total} successful</strong>
+                </div>
+                <StatusBadge status={env.status} />
+              </div>
+            ))}
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Service Health</h2>
+              <p>Current service state.</p>
+            </div>
+          </div>
+          <div className="health-summary">
+            <div><span className="health-dot running" />Running <strong>{summary.servicesRunning}</strong></div>
+            <div><span className="health-dot degraded" />Degraded <strong>{summary.servicesTotal - summary.servicesRunning}</strong></div>
+          </div>
+          <div className="service-list">
+            {dashboard.environments.flatMap((env) =>
+              env.service_details.map((service) => (
+                <div className="service-row" key={`${env.environment}-${service.name}`}>
+                  <div>
+                    <strong>{service.name}</strong>
+                    <span>{env.environment} · {service.version}</span>
+                  </div>
+                  <StatusBadge status={service.status} />
+                </div>
+              )),
+            )}
+          </div>
+        </article>
+
+        <article className="panel span-2">
+          <div className="panel-heading">
+            <div>
+              <h2>Recent Deployments</h2>
+              <p>Latest deployment jobs generated by backend stubs.</p>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Environment</th>
+                  <th>Version</th>
+                  <th>Status</th>
+                  <th>Deployed by</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dashboard.recent_deployments.map((deployment) => (
+                  <tr key={deployment.id}>
+                    <td>{deployment.service}</td>
+                    <td>{deployment.environment}</td>
+                    <td>{deployment.version}</td>
+                    <td><StatusBadge status={deployment.status} /></td>
+                    <td>{deployment.deployed_by}</td>
+                    <td>{deployment.deployed_at}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Activity Feed</h2>
+              <p>Recent user and platform actions.</p>
+            </div>
+          </div>
+          <div className="activity-list">
+            {dashboard.activity_feed.map((item) => (
+              <div className="activity-item" key={item.id}>
+                <span className="activity-icon">{item.type === 'deployment' ? 'D' : 'H'}</span>
+                <div>
+                  <strong>{item.message}</strong>
+                  <span>{item.actor} · {item.timestamp}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </article>
+      </section>
+    </>
+  );
+}
