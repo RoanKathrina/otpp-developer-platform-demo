@@ -29,7 +29,7 @@ ENVIRONMENTS = {
         "service_details": [
             {"name": "market-api", "status": "RUNNING", "version": "v1.1.9"},
             {"name": "pricing-service", "status": "RUNNING", "version": "v1.1.5"},
-            {"name": "notification-service", "status": "IDLE", "version": "v1.0.9"},
+            {"name": "notification-service", "status": "DEGRADED", "version": "v1.0.9"},
         ],
     },
 }
